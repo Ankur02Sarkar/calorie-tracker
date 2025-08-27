@@ -1,0 +1,22 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="512" height="512" rx="64" fill="#10B981"/>
+  <circle cx="256" cy="200" r="80" fill="white" opacity="0.9"/>
+  <rect x="216" y="160" width="80" height="80" rx="40" fill="#10B981"/>
+  <circle cx="256" cy="200" r="20" fill="white"/>
+  
+  <!-- Fork -->
+  <rect x="180" y="300" width="4" height="80" fill="white" rx="2"/>
+  <rect x="170" y="300" width="24" height="4" fill="white" rx="2"/>
+  <rect x="170" y="310" width="24" height="4" fill="white" rx="2"/>
+  <rect x="170" y="320" width="24" height="4" fill="white" rx="2"/>
+  
+  <!-- Knife -->
+  <rect x="328" y="300" width="4" height="80" fill="white" rx="2"/>
+  <path d="M320 300 L340 300 L335 320 L325 320 Z" fill="white"/>
+  
+  <!-- Plate -->
+  <ellipse cx="256" cy="350" rx="60" ry="8" fill="white" opacity="0.6"/>
+  
+  <!-- Text -->
+  <text x="256" y="450" font-family="Arial, sans-serif" font-size="24" font-weight="bold" fill="white" text-anchor="middle">CAL</text>
+</svg>
