@@ -1,15 +1,18 @@
 "use client";
 
 import React, { useState, useRef, useCallback } from 'react';
-import { Camera, Upload, X, RotateCcw, Check } from 'lucide-react';
+import { Camera, Upload, X, RotateCcw, Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { aiUtils } from '@/lib/ai';
 import { motion, AnimatePresence } from 'framer-motion';
+import { analyzeFoodImage } from '@/lib/ai';
+import type { AIAnalysisResult } from '@/lib/types';
 
 interface CameraCaptureProps {
   onImageCapture: (file: File, imageUrl: string) => void;
+  onAnalysisComplete?: (result: AIAnalysisResult) => void;
   onCancel: () => void;
   isAnalyzing?: boolean;
 }
@@ -18,6 +21,7 @@ type CaptureMode = 'camera' | 'upload' | 'preview';
 
 export function CameraCapture({
   onImageCapture,
+  onAnalysisComplete,
   onCancel,
   isAnalyzing = false,
 }: CameraCaptureProps) {
@@ -135,11 +139,27 @@ export function CameraCapture({
   }, []);
 
   // Confirm captured image
-  const confirmImage = useCallback(() => {
+  const confirmImage = useCallback(async () => {
     if (capturedFile && capturedImage) {
       onImageCapture(capturedFile, capturedImage);
+      
+      // Analyze the image with AI if callback is provided
+      if (onAnalysisComplete) {
+        setIsLoading(true);
+        try {
+          const analysisResult = await analyzeFoodImage(capturedFile);
+          if (analysisResult) {
+            onAnalysisComplete(analysisResult);
+          }
+        } catch (error) {
+          console.error('AI analysis failed:', error);
+          setError('Failed to analyze image. Please try again.');
+        } finally {
+          setIsLoading(false);
+        }
+      }
     }
-  }, [capturedFile, capturedImage, onImageCapture]);
+  }, [capturedFile, capturedImage, onImageCapture, onAnalysisComplete]);
 
   // Retake photo
   const retakePhoto = useCallback(() => {

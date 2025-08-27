@@ -13,7 +13,8 @@ import { Badge } from '@/components/ui/badge';
 import { CameraCapture } from '@/components/camera-capture';
 import { foodStorage } from '@/lib/storage';
 import { generateId } from '@/lib/storage';
-import { FoodEntry, MealType, NutritionalInfo } from '@/lib/types';
+import { FoodEntry, MealType, NutritionalInfo, AIAnalysisResult } from '@/lib/types';
+import { isAIAvailable, validateAIResult } from '@/lib/ai';
 import { cn } from '@/lib/utils';
 
 interface FoodForm {
@@ -69,6 +70,8 @@ export default function LogFoodPage() {
   const [errors, setErrors] = useState<Partial<FoodForm>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [aiResult, setAiResult] = useState<AIAnalysisResult | null>(null);
   const [showNutrition, setShowNutrition] = useState(false);
   const [recentFoods, setRecentFoods] = useState<FoodEntry[]>([]);
 
@@ -171,6 +174,35 @@ export default function LogFoodPage() {
     }));
   };
 
+  const handleImageCapture = (file: File, imageUrl: string) => {
+    console.log('Image captured:', file.name);
+    // Keep camera open for AI analysis
+  };
+  
+  const handleAnalysisComplete = (result: AIAnalysisResult) => {
+    console.log('AI Analysis complete:', result);
+    setAiResult(result);
+    setShowCamera(false);
+    
+    // Pre-fill form with AI results if confidence is high enough
+    if (validateAIResult(result, 0.7)) {
+      setForm({
+        name: result.foodName,
+        calories: result.calories.toString(),
+        protein: result.nutritionalInfo.protein.toString(),
+        carbs: result.nutritionalInfo.carbs.toString(),
+        fat: result.nutritionalInfo.fat.toString(),
+        fiber: result.nutritionalInfo.fiber?.toString() || '',
+        sugar: result.nutritionalInfo.sugar?.toString() || '',
+        sodium: result.nutritionalInfo.sodium?.toString() || '',
+        quantity: form.quantity,
+        unit: form.unit,
+        mealType: form.mealType
+      });
+      setShowNutrition(true);
+    }
+  };
+
   const handleRecentFoodSelect = (food: FoodEntry) => {
     setForm({
       name: food.name,
@@ -223,20 +255,54 @@ export default function LogFoodPage() {
               <CardContent>
                 <form onSubmit={handleSubmit} className="space-y-6">
                   {/* Camera and Quick Actions */}
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setShowCamera(!showCamera)}
-                      className="flex-1"
-                    >
-                      <Camera className="h-4 w-4 mr-2" />
-                      {showCamera ? 'Hide Camera' : 'Use Camera'}
-                    </Button>
-                    <Button type="button" variant="outline" className="flex-1">
-                      <Search className="h-4 w-4 mr-2" />
-                      Search Foods
-                    </Button>
+                  <div className="space-y-4">
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setShowCamera(!showCamera)}
+                        className="flex-1"
+                        disabled={!isAIAvailable()}
+                      >
+                        <Camera className="h-4 w-4 mr-2" />
+                        {showCamera ? 'Hide Camera' : (isAIAvailable() ? 'Use Camera & AI' : 'AI Not Available')}
+                      </Button>
+                      <Button type="button" variant="outline" className="flex-1">
+                        <Search className="h-4 w-4 mr-2" />
+                        Search Foods
+                      </Button>
+                    </div>
+                    
+                    {!isAIAvailable() && (
+                      <p className="text-xs text-muted-foreground text-center">
+                        Set NEXT_PUBLIC_GEMINI_API_KEY to enable AI analysis
+                      </p>
+                    )}
+                    
+                    {aiResult && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="p-3 bg-green-50 dark:bg-green-950 border border-green-200 dark:border-green-800 rounded-lg"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-sm font-medium text-green-800 dark:text-green-200">
+                            AI Analysis: {aiResult.foodName}
+                          </span>
+                          <span className="text-xs text-green-600 dark:text-green-400">
+                            {Math.round(aiResult.confidence * 100)}% confident
+                          </span>
+                        </div>
+                        <p className="text-xs text-green-700 dark:text-green-300">
+                           {aiResult.calories} calories detected
+                         </p>
+                        {aiResult.suggestions && aiResult.suggestions.length > 0 && (
+                          <p className="text-xs text-green-600 dark:text-green-400 mt-1">
+                            💡 {aiResult.suggestions[0]}
+                          </p>
+                        )}
+                      </motion.div>
+                    )}
                   </div>
 
                   {/* Camera Component */}
@@ -248,12 +314,10 @@ export default function LogFoodPage() {
                       transition={{ duration: 0.3 }}
                     >
                       <CameraCapture
-                        onImageCapture={(file, imageUrl) => {
-                          // TODO: Integrate with AI analysis
-                          console.log('Image captured:', file, imageUrl);
-                          setShowCamera(false);
-                        }}
+                        onImageCapture={handleImageCapture}
+                        onAnalysisComplete={handleAnalysisComplete}
                         onCancel={() => setShowCamera(false)}
+                        isAnalyzing={isAnalyzing}
                       />
                     </motion.div>
                   )}

@@ -13,11 +13,174 @@ import {
 // Initialize Gemini AI
 const getGeminiAI = () => {
   const apiKey = process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+  
   if (!apiKey) {
-    throw new Error('NEXT_PUBLIC_GEMINI_API_KEY is not configured');
+    console.warn('NEXT_PUBLIC_GEMINI_API_KEY not configured. AI features will be disabled.');
+    return null;
   }
+  
   return new GoogleGenerativeAI(apiKey);
 };
+
+// Convert image file to base64 for Gemini API
+async function fileToGenerativePart(file: File): Promise<{ inlineData: { data: string; mimeType: string } }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64Data = (reader.result as string).split(',')[1];
+      resolve({
+        inlineData: {
+          data: base64Data,
+          mimeType: file.type,
+        },
+      });
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// Analyze food image using Gemini AI
+export async function analyzeFoodImage(imageFile: File): Promise<AIAnalysisResult | null> {
+  const genAI = getGeminiAI();
+  
+  if (!genAI) {
+    // Return mock data when API key is not configured
+    console.log('Using mock AI analysis for:', imageFile.name);
+    return getMockAnalysis(imageFile.name);
+  }
+  
+  try {
+    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+    
+    const prompt = `
+Analyze this food image and provide detailed nutritional information. Return your response as a JSON object with the following structure:
+
+{
+  "foodName": "Name of the food item",
+  "confidence": 0.85,
+  "calories": 150,
+  "nutritionalInfo": {
+    "protein": 5.2,
+    "carbs": 30.1,
+    "fat": 2.8,
+    "fiber": 3.5,
+    "sugar": 12.0,
+    "sodium": 150
+  },
+  "servingSize": "1 cup (240g)",
+  "suggestions": ["Optional cooking or pairing suggestions"]
+}
+
+Please:
+1. Identify the main food item(s) in the image
+2. Estimate the serving size based on visual cues
+3. Provide accurate nutritional values per serving
+4. Set confidence between 0.1-1.0 based on image clarity and food recognition certainty
+5. Include helpful suggestions if applicable
+6. Return ONLY the JSON object, no additional text
+`;
+    
+    const imagePart = await fileToGenerativePart(imageFile);
+    const result = await model.generateContent([prompt, imagePart]);
+    const response = await result.response;
+    const text = response.text();
+    
+    // Parse the JSON response
+    try {
+      const analysisResult = JSON.parse(text.trim()) as AIAnalysisResult;
+      
+      // Validate the response structure
+      if (!analysisResult.foodName || typeof analysisResult.confidence !== 'number') {
+        throw new Error('Invalid AI response structure');
+      }
+      
+      return analysisResult;
+    } catch (parseError) {
+      console.error('Failed to parse AI response:', parseError);
+      console.log('Raw AI response:', text);
+      return null;
+    }
+    
+  } catch (error) {
+    console.error('Error analyzing food image:', error);
+    return null;
+  }
+}
+
+// Mock analysis for development/fallback
+function getMockAnalysis(fileName: string): AIAnalysisResult {
+  const mockFoods = [
+    {
+      foodName: 'Apple',
+      confidence: 0.85,
+      calories: 95,
+      nutritionalInfo: {
+        protein: 0.5,
+        carbs: 25,
+        fat: 0.3,
+        fiber: 4,
+        sugar: 19,
+        sodium: 2,
+      },
+      servingSize: '1 medium apple (182g)',
+      suggestions: ['Great source of fiber and vitamin C'],
+      warnings: []
+    },
+    {
+      foodName: 'Banana',
+      confidence: 0.90,
+      calories: 105,
+      nutritionalInfo: {
+        protein: 1.3,
+        carbs: 27,
+        fat: 0.4,
+        fiber: 3.1,
+        sugar: 14,
+        sodium: 1,
+      },
+      servingSize: '1 medium banana (118g)',
+      suggestions: ['Perfect pre-workout snack for quick energy'],
+      warnings: []
+    },
+    {
+      foodName: 'Grilled Chicken Breast',
+      confidence: 0.88,
+      calories: 165,
+      nutritionalInfo: {
+        protein: 31,
+        carbs: 0,
+        fat: 3.6,
+        fiber: 0,
+        sugar: 0,
+        sodium: 74,
+      },
+      servingSize: '100g serving',
+      suggestions: ['Excellent lean protein source'],
+      warnings: []
+    }
+  ];
+  
+  // Return a random mock food for demonstration
+  const randomIndex = Math.floor(Math.random() * mockFoods.length);
+  return mockFoods[randomIndex];
+}
+
+// Validate AI analysis result against confidence threshold
+export function validateAIResult(result: AIAnalysisResult, threshold: number = 0.7): boolean {
+  return result.confidence >= threshold;
+}
+
+// Extract nutritional summary from AI result
+export function extractNutritionalSummary(result: AIAnalysisResult): string {
+  const { calories, nutritionalInfo } = result;
+  return `${calories} cal | ${nutritionalInfo.protein}g protein | ${nutritionalInfo.carbs}g carbs | ${nutritionalInfo.fat}g fat`;
+}
+
+// Check if AI is available
+export function isAIAvailable(): boolean {
+  return !!process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+}
 
 // AI Analysis Service
 export class AIFoodAnalyzer {
@@ -32,8 +195,12 @@ export class AIFoodAnalyzer {
   private async initialize() {
     try {
       this.genAI = getGeminiAI();
-      this.model = this.genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-      this.isInitialized = true;
+      if (this.genAI) {
+        this.model = this.genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+        this.isInitialized = true;
+      } else {
+        this.isInitialized = false;
+      }
     } catch (error) {
       console.error('Failed to initialize AI:', error);
       this.isInitialized = false;
