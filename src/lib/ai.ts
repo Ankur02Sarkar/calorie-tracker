@@ -88,7 +88,17 @@ Please:
     
     // Parse the JSON response
     try {
-      const analysisResult = JSON.parse(text.trim()) as AIAnalysisResult;
+      // Clean the response text by removing markdown code blocks
+      let cleanText = text.trim();
+      
+      // Remove markdown code block markers if present
+      if (cleanText.startsWith('```json')) {
+        cleanText = cleanText.replace(/^```json\s*/, '').replace(/\s*```$/, '');
+      } else if (cleanText.startsWith('```')) {
+        cleanText = cleanText.replace(/^```\s*/, '').replace(/\s*```$/, '');
+      }
+      
+      const analysisResult = JSON.parse(cleanText.trim()) as AIAnalysisResult;
       
       // Validate the response structure
       if (!analysisResult.foodName || typeof analysisResult.confidence !== 'number') {
