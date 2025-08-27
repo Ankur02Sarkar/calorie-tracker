@@ -84,7 +84,7 @@ export function CameraCapture({
     }
     
     return cleanupCamera;
-  }, [mode, initializeCamera, cleanupCamera]);
+  }, [mode]); // Remove function dependencies to prevent infinite re-renders
 
   // Capture photo from camera
   const capturePhoto = useCallback(() => {
